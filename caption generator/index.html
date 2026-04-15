@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Caption Generator</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d0d0f;
+      --surface:  #16161a;
+      --border:   #2a2a32;
+      --accent:   #e8c97e;
+      --accent2:  #c4785a;
+      --text:     #f0ede6;
+      --muted:    #6b6878;
+      --radius:   12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Background grain & glow */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 60% 50% at 50% 0%, rgba(232,201,126,.07) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 40% at 80% 80%, rgba(196,120,90,.06) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 680px;
+    }
+
+    /* Header */
+    header {
+      margin-bottom: 3rem;
+      text-align: left;
+    }
+
+    .eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.7rem;
+      letter-spacing: .25em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: .75rem;
+    }
+
+    h1 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(2.4rem, 6vw, 3.6rem);
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--text);
+    }
+
+    h1 em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .subtitle {
+      margin-top: .9rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      letter-spacing: .02em;
+      line-height: 1.7;
+    }
+
+    /* Card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2rem;
+      margin-bottom: 1.5rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.68rem;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: .6rem;
+    }
+
+    textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.88rem;
+      line-height: 1.7;
+      padding: 1rem 1.1rem;
+      resize: vertical;
+      min-height: 110px;
+      transition: border-color .2s;
+      outline: none;
+    }
+
+    textarea::placeholder { color: var(--muted); }
+    textarea:focus { border-color: var(--accent); }
+
+    /* Model row */
+    .row {
+      display: flex;
+      gap: .75rem;
+      margin-top: 1.2rem;
+      align-items: flex-end;
+    }
+
+    .field {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    input[type="text"] {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.82rem;
+      padding: .65rem .9rem;
+      outline: none;
+      transition: border-color .2s;
+    }
+
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    /* Button */
+    button#generateBtn {
+      background: var(--accent);
+      color: #0d0d0f;
+      border: none;
+      border-radius: 8px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.78rem;
+      font-weight: 500;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      padding: .7rem 1.5rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .2s, transform .1s, box-shadow .2s;
+      box-shadow: 0 0 0 0 rgba(232,201,126,0);
+    }
+
+    button#generateBtn:hover {
+      background: #f0d992;
+      box-shadow: 0 0 20px rgba(232,201,126,.25);
+    }
+
+    button#generateBtn:active { transform: scale(.97); }
+
+    button#generateBtn:disabled {
+      background: var(--border);
+      color: var(--muted);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* Output */
+    .output-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.8rem 2rem;
+      display: none;
+      animation: fadeUp .35s ease forwards;
+      position: relative;
+    }
+
+    .output-card.visible { display: block; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .output-label {
+      font-size: 0.65rem;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+      color: var(--accent2);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+    }
+
+    .output-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    #output {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-style: italic;
+      font-size: 1.15rem;
+      line-height: 1.75;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 1rem; right: 1rem;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      padding: .35rem .7rem;
+      cursor: pointer;
+      transition: border-color .2s, color .2s;
+    }
+
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Status */
+    #status {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 1rem;
+      min-height: 1.2em;
+      letter-spacing: .03em;
+    }
+
+    #status.error { color: #e07070; }
+    #status.loading { color: var(--accent); }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 10px; height: 10px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      margin-right: .4rem;
+      vertical-align: middle;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    footer {
+      margin-top: 3rem;
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: .08em;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <p class="eyebrow">Powered by Ollama · Local AI</p>
+    <h1>Caption<br><em>Generator</em></h1>
+    <p class="subtitle">Describe a scene, product, or idea — get a sharp caption instantly.<br>Runs entirely on your machine. No cloud. No cost.</p>
+  </header>
+
+  <div class="card">
+    <label for="userInput">Your description</label>
+    <textarea id="userInput" placeholder="e.g. A misty mountain trail at dawn with pine trees and soft golden light…"></textarea>
+
+    <div class="row">
+      <div class="field">
+        <label for="modelInput">Ollama model</label>
+        <input type="text" id="modelInput" value="llama3" placeholder="llama3" />
+      </div>
+      <button id="generateBtn" onclick="generateCaption()">Generate ✦</button>
+    </div>
+
+    <div id="status"></div>
+  </div>
+
+  <div class="output-card" id="outputCard">
+    <div class="output-label">Generated caption</div>
+    <button class="copy-btn" onclick="copyCaption()">Copy</button>
+    <div id="output"></div>
+  </div>
+
+  <footer>localhost:11434 &nbsp;·&nbsp; ollama run &lt;model&gt; &nbsp;·&nbsp; no data leaves your device</footer>
+</div>
+
+<script>
+  async function generateCaption() {
+    const userText  = document.getElementById('userInput').value.trim();
+    const model     = document.getElementById('modelInput').value.trim() || 'llama3';
+    const btn       = document.getElementById('generateBtn');
+    const statusEl  = document.getElementById('status');
+    const outputEl  = document.getElementById('output');
+    const outputCard = document.getElementById('outputCard');
+
+    if (!userText) {
+      setStatus('Please enter a description first.', 'error');
+      return;
+    }
+
+    // Reset UI
+    btn.disabled = true;
+    outputCard.classList.remove('visible');
+    setStatus('<span class="spinner"></span>Generating caption…', 'loading');
+
+    const prompt = `You are a creative caption writer. Write a single, punchy caption for the following description. Return ONLY the caption text — no quotes, no explanation, no extra lines.\n\nDescription: ${userText}\n\nCaption:`;
+
+    try {
+      const response = await fetch('http://localhost:11434/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: model,
+          prompt: prompt,
+          stream: true          // stream for faster perceived response
+        })
+      });
+
+      if (!response.ok) {
+        const err = await response.text();
+        throw new Error(`Ollama error ${response.status}: ${err}`);
+      }
+
+      // Stream NDJSON response line by line
+      const reader  = response.body.getReader();
+      const decoder = new TextDecoder();
+      let caption   = '';
+
+      outputEl.textContent = '';
+      outputCard.classList.add('visible');
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split('\n').filter(Boolean);
+
+        for (const line of lines) {
+          try {
+            const json = JSON.parse(line);
+            if (json.response) {
+              caption += json.response;
+              outputEl.textContent = caption;
+            }
+            if (json.done) break;
+          } catch { /* skip malformed lines */ }
+        }
+      }
+
+      setStatus('Caption ready.', '');
+    } catch (err) {
+      setStatus(`Error: ${err.message}`, 'error');
+      outputCard.classList.remove('visible');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function setStatus(html, type) {
+    const el = document.getElementById('status');
+    el.innerHTML = html;
+    el.className = type;
+  }
+
+  async function copyCaption() {
+    const text = document.getElementById('output').textContent;
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    const btn = document.querySelector('.copy-btn');
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy', 1500);
+  }
+
+  // Allow Ctrl+Enter to generate
+  document.getElementById('userInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) generateCaption();
+  });
+</script>
+</body>
+</html>
